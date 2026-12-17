@@ -193,6 +193,21 @@ export const DayBookReportModal: React.FC<DayBookReportModalProps> = ({
             size: A4 portrait;
             margin: 8mm;
           }
+          .print-daybook-header {
+            display: flex !important;
+            flex-direction: row !important;
+            align-items: flex-start !important;
+            justify-content: space-between !important;
+            gap: 10px !important;
+          }
+          .print-daybook-header-meta {
+            text-align: right !important;
+          }
+          .print-daybook-kpi {
+            display: grid !important;
+            grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+            gap: 6px !important;
+          }
         }
       `}</style>
 
@@ -382,69 +397,79 @@ export const DayBookReportModal: React.FC<DayBookReportModalProps> = ({
         <div className="print-viewport-wrapper flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-100 dark:bg-slate-950/60 flex justify-center">
           <div
             data-text-size={textSize}
-            className="print-only-container w-full max-w-[820px] bg-white text-slate-900 p-5 sm:p-7 shadow-sm border border-slate-300 font-sans rounded-xs h-fit"
+            className="print-only-container w-full max-w-[820px] bg-white text-slate-900 p-4 sm:p-5 shadow-sm border border-slate-300 font-sans rounded-xs h-fit"
           >
-            {/* Report Letterhead */}
-            <div className="border-b-2 border-slate-900 pb-3 mb-4 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-              <div>
-                <h1 className="text-base sm:text-lg font-extrabold uppercase tracking-tight text-slate-950">
+            {/* Compact Report Letterhead */}
+            <div className="print-daybook-header border-b-2 border-slate-900 pb-1.5 mb-2 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+              <div className="min-w-0 leading-tight">
+                <h1 className="text-sm sm:text-base font-extrabold uppercase tracking-tight text-slate-950 leading-tight">
                   {settings.name || 'Ghosh Agency'}
                 </h1>
                 {settings.address && (
-                  <p className="text-[10px] text-slate-600 mt-0.5">{settings.address}</p>
+                  <p className="text-[9px] text-slate-600 leading-tight mt-0.5">
+                    {settings.address}
+                  </p>
                 )}
-                <div className="flex flex-wrap gap-x-3 text-[10px] text-slate-700 mt-1">
-                  {settings.gstin && (
-                    <span>
-                      GSTIN: <strong className="font-mono">{settings.gstin}</strong>
-                    </span>
-                  )}
-                  {settings.phone && <span>Ph: {settings.phone}</span>}
-                </div>
+                {(settings.gstin || settings.phone) && (
+                  <div className="flex flex-wrap gap-x-2.5 text-[9px] text-slate-700 leading-tight mt-0.5">
+                    {settings.gstin && (
+                      <span>
+                        GSTIN: <strong className="font-mono">{settings.gstin}</strong>
+                      </span>
+                    )}
+                    {settings.phone && <span>Ph: {settings.phone}</span>}
+                  </div>
+                )}
               </div>
 
-              <div className="sm:text-right shrink-0">
-                <div className="inline-block px-2.5 py-1 bg-slate-900 text-white text-[10px] font-bold tracking-wider uppercase rounded-xs">
+              <div className="print-daybook-header-meta sm:text-right shrink-0 leading-tight">
+                <div className="inline-block px-2 py-0.5 bg-slate-900 text-white text-[9px] font-bold tracking-wider uppercase rounded-xs leading-tight">
                   DAY BOOK REPORT
                 </div>
-                <div className="mt-1.5 text-[10px] text-slate-700 space-y-0.5 font-mono">
-                  <p>
+                <div className="mt-1 text-[9px] text-slate-700 font-mono leading-tight space-y-0.5">
+                  <p className="leading-tight">
                     <strong>Period:</strong> {rangeLabel}
                   </p>
-                  <p>
-                    <strong>Category:</strong> {categoryLabel}
-                  </p>
-                  <p>
-                    <strong>Invoices:</strong> {filteredEntries.length} ({dayGroups.length}{' '}
+                  <p className="leading-tight">
+                    <strong>{categoryLabel}</strong> · {filteredEntries.length}{' '}
+                    {filteredEntries.length === 1 ? 'Inv' : 'Invs'} ({dayGroups.length}{' '}
                     {dayGroups.length === 1 ? 'Day' : 'Days'})
                   </p>
                 </div>
               </div>
             </div>
 
-            {/* Summary KPI Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4 print-avoid-break">
-              <div className="p-2.5 rounded-xs border border-slate-200 bg-slate-50">
-                <p className="text-[9px] font-bold uppercase text-slate-500">Total Sales</p>
-                <p className="text-xs sm:text-sm font-extrabold font-mono tabular-nums text-emerald-700 mt-0.5">
+            {/* Compact Single-Row Summary KPI Strip */}
+            <div className="print-daybook-kpi grid grid-cols-2 sm:grid-cols-4 gap-1.5 mb-2.5 print-avoid-break">
+              <div className="px-2 py-1 rounded-xs border border-slate-200 bg-slate-50 leading-tight">
+                <p className="text-[8px] font-bold uppercase text-slate-500 leading-tight">
+                  Total Sales
+                </p>
+                <p className="text-xs font-extrabold font-mono tabular-nums text-emerald-700 leading-tight mt-0.5">
                   {formatINR(totals.sales)}
                 </p>
               </div>
-              <div className="p-2.5 rounded-xs border border-slate-200 bg-slate-50">
-                <p className="text-[9px] font-bold uppercase text-slate-500">Total Purchases</p>
-                <p className="text-xs sm:text-sm font-extrabold font-mono tabular-nums text-blue-700 mt-0.5">
+              <div className="px-2 py-1 rounded-xs border border-slate-200 bg-slate-50 leading-tight">
+                <p className="text-[8px] font-bold uppercase text-slate-500 leading-tight">
+                  Total Purchases
+                </p>
+                <p className="text-xs font-extrabold font-mono tabular-nums text-blue-700 leading-tight mt-0.5">
                   {formatINR(totals.purchases)}
                 </p>
               </div>
-              <div className="p-2.5 rounded-xs border border-slate-200 bg-slate-50">
-                <p className="text-[9px] font-bold uppercase text-slate-500">Receipts (In)</p>
-                <p className="text-xs sm:text-sm font-extrabold font-mono tabular-nums text-teal-700 mt-0.5">
+              <div className="px-2 py-1 rounded-xs border border-slate-200 bg-slate-50 leading-tight">
+                <p className="text-[8px] font-bold uppercase text-slate-500 leading-tight">
+                  Receipts (In)
+                </p>
+                <p className="text-xs font-extrabold font-mono tabular-nums text-teal-700 leading-tight mt-0.5">
                   {formatINR(totals.receipts)}
                 </p>
               </div>
-              <div className="p-2.5 rounded-xs border border-slate-200 bg-slate-50">
-                <p className="text-[9px] font-bold uppercase text-slate-500">Payments (Out)</p>
-                <p className="text-xs sm:text-sm font-extrabold font-mono tabular-nums text-rose-700 mt-0.5">
+              <div className="px-2 py-1 rounded-xs border border-slate-200 bg-slate-50 leading-tight">
+                <p className="text-[8px] font-bold uppercase text-slate-500 leading-tight">
+                  Payments (Out)
+                </p>
+                <p className="text-xs font-extrabold font-mono tabular-nums text-rose-700 leading-tight mt-0.5">
                   {formatINR(totals.payments)}
                 </p>
               </div>
@@ -456,7 +481,7 @@ export const DayBookReportModal: React.FC<DayBookReportModalProps> = ({
                 No invoices match the selected date range and category filter.
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-2.5">
                 {dayGroups.map(group => {
                   const breakdownParts: string[] = [];
                   if (group.sales > 0) breakdownParts.push(`Sales: ${formatINR(group.sales)}`);

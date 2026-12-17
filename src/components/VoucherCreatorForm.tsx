@@ -640,19 +640,83 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
     receiptRows.reduce((acc, r) => acc + (Number(r.amount) || 0), 0).toFixed(2)
   );
 
-  const selectedReceiptPartiesCount = new Set(
-    receiptRows.filter(r => Boolean(r.partyId)).map(r => r.partyId)
-  ).size;
+  const editingReceiptPrevByPartyId = new Map<string, number>();
+  if (editingVoucher?.type === 'RECEIPT') {
+    if (editingVoucher.receiptEntries && editingVoucher.receiptEntries.length > 0) {
+      editingVoucher.receiptEntries.forEach(entry => {
+        if (!entry.partyId) return;
+        editingReceiptPrevByPartyId.set(
+          entry.partyId,
+          Number(
+            (
+              (editingReceiptPrevByPartyId.get(entry.partyId) || 0) +
+              (Number(entry.amount) || 0)
+            ).toFixed(2)
+          )
+        );
+      });
+    } else if (editingVoucher.partyId) {
+      editingReceiptPrevByPartyId.set(
+        editingVoucher.partyId,
+        Number(editingVoucher.grandTotal || 0)
+      );
+    }
+  }
 
-  const totalSelectedReceiptDue = Number(
-    Array.from(
-      new Set(receiptRows.filter(r => Boolean(r.partyId)).map(r => r.partyId))
-    )
-      .reduce((acc, id) => {
-        const ledger = getLedgerById(id);
-        return acc + (ledger && ledger.currentBalance > 0 ? ledger.currentBalance : 0);
+  const getPreReceiptCustomerBalance = (ledger: LedgerAccount): number => {
+    const prevSaved = editingReceiptPrevByPartyId.get(ledger.id) || 0;
+    return Number(((ledger.currentBalance || 0) + prevSaved).toFixed(2));
+  };
+
+  const receiptEnteredByPartyId = new Map<string, number>();
+  receiptRows.forEach(r => {
+    if (!r.partyId) return;
+    receiptEnteredByPartyId.set(
+      r.partyId,
+      Number(((receiptEnteredByPartyId.get(r.partyId) || 0) + (Number(r.amount) || 0)).toFixed(2))
+    );
+  });
+
+  const customerDebtors = ledgers.filter(l => l.group === 'Sundry Debtors');
+  const customersWithDueCount = customerDebtors.filter(
+    l => getPreReceiptCustomerBalance(l) > 0
+  ).length;
+  const totalAllCustomersOutstanding = Number(
+    customerDebtors
+      .reduce((acc, l) => {
+        const bal = getPreReceiptCustomerBalance(l);
+        return acc + (bal > 0 ? bal : 0);
       }, 0)
       .toFixed(2)
+  );
+
+  const selectedReceiptPartyIds = Array.from(
+    new Set(receiptRows.filter(r => Boolean(r.partyId)).map(r => r.partyId))
+  );
+  const selectedReceiptPartiesCount = selectedReceiptPartyIds.length;
+
+  const totalSelectedReceiptDue = Number(
+    selectedReceiptPartyIds
+      .reduce((acc, id) => {
+        const ledger = getLedgerById(id);
+        if (!ledger) return acc;
+        const bal = getPreReceiptCustomerBalance(ledger);
+        return acc + (bal > 0 ? bal : 0);
+      }, 0)
+      .toFixed(2)
+  );
+
+  const selectedNetBalanceBeforeReceipt = Number(
+    selectedReceiptPartyIds
+      .reduce((acc, id) => {
+        const ledger = getLedgerById(id);
+        return acc + (ledger ? getPreReceiptCustomerBalance(ledger) : 0);
+      }, 0)
+      .toFixed(2)
+  );
+
+  const remainingSelectedOutstanding = Number(
+    (selectedNetBalanceBeforeReceipt - receiptTotal).toFixed(2)
   );
 
   const subtotal = isGoodsTransaction
@@ -738,7 +802,7 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
         partyId: e.resolvedId,
         partyName: e.resolvedLedger!.name.slice(0, 120),
         amount: Number((Number(e.row.amount) || 0).toFixed(2)),
-        availableDue: Number((e.resolvedLedger!.currentBalance || 0).toFixed(2)),
+        availableDue: getPreReceiptCustomerBalance(e.resolvedLedger!),
         notes: e.row.notes.trim() ? e.row.notes.trim().slice(0, 200) : undefined,
       }));
 
@@ -1804,12 +1868,84 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
             </button>
           </div>
 
+          {/* Total Outstanding Balance Overview Banner */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40">
+            <div className="flex flex-col justify-between p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Total Outstanding Balance
+              </span>
+              <span
+                className={`text-sm sm:text-base font-bold font-mono tabular-nums mt-0.5 ${
+                  totalAllCustomersOutstanding > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {formatINR(totalAllCustomersOutstanding)}
+              </span>
+              <span className="text-[10px] text-slate-400 mt-0.5">
+                {customersWithDueCount > 0
+                  ? `Across ${customersWithDueCount} ${customersWithDueCount === 1 ? 'customer' : 'customers'} with dues`
+                  : 'All customer dues cleared'}
+              </span>
+            </div>
+
+            <div className="flex flex-col justify-between p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Selected Customer(s) Due
+              </span>
+              <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
+                {selectedReceiptPartiesCount > 0 ? formatINR(totalSelectedReceiptDue) : '—'}
+              </span>
+              <span className="text-[10px] text-slate-400 mt-0.5">
+                {selectedReceiptPartiesCount > 0
+                  ? `${selectedReceiptPartiesCount} ${selectedReceiptPartiesCount === 1 ? 'customer' : 'customers'} selected`
+                  : 'Select a customer below'}
+              </span>
+            </div>
+
+            <div className="flex flex-col justify-between p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Balance After Receipt
+              </span>
+              <span
+                className={`text-sm sm:text-base font-bold font-mono tabular-nums mt-0.5 ${
+                  selectedReceiptPartiesCount === 0
+                    ? 'text-slate-400'
+                    : remainingSelectedOutstanding > 0
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {selectedReceiptPartiesCount === 0
+                  ? '—'
+                  : remainingSelectedOutstanding < 0
+                  ? `${formatINR(Math.abs(remainingSelectedOutstanding))} (Adv.)`
+                  : formatINR(remainingSelectedOutstanding)}
+              </span>
+              <span className="text-[10px] text-slate-400 mt-0.5">
+                {selectedReceiptPartiesCount === 0
+                  ? 'Enter received amount'
+                  : remainingSelectedOutstanding > 0
+                  ? 'Remaining customer outstanding'
+                  : remainingSelectedOutstanding < 0
+                  ? 'Advance balance remaining'
+                  : 'Dues fully cleared'}
+              </span>
+            </div>
+          </div>
+
           <div className="space-y-2.5">
             {receiptRows.map((row, idx) => {
               const selectedCustomer = row.partyId ? getLedgerById(row.partyId) : undefined;
-              const availableDue = selectedCustomer ? selectedCustomer.currentBalance || 0 : 0;
+              const availableDue = selectedCustomer
+                ? getPreReceiptCustomerBalance(selectedCustomer)
+                : 0;
               const enteredAmount = Number(row.amount) || 0;
-              const remainingDue = Number((availableDue - enteredAmount).toFixed(2));
+              const totalEnteredForCustomer = selectedCustomer
+                ? receiptEnteredByPartyId.get(selectedCustomer.id) || 0
+                : enteredAmount;
+              const remainingDue = Number((availableDue - totalEnteredForCustomer).toFixed(2));
 
               return (
                 <div
@@ -1836,32 +1972,35 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
                         ariaLabel={`Search customer ${idx + 1}`}
                         placeholder="Type customer name, phone, or GSTIN..."
                         inputClassName="py-2 font-medium"
-                        renderItem={l => (
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                                {l.name}
+                        renderItem={l => {
+                          const ledgerDue = getPreReceiptCustomerBalance(l);
+                          return (
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                  {l.name}
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                  {[l.phone, l.gstin ? `GSTIN: ${l.gstin}` : ''].filter(Boolean).join(' · ') || l.group}
+                                </div>
                               </div>
-                              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                {[l.phone, l.gstin ? `GSTIN: ${l.gstin}` : ''].filter(Boolean).join(' · ') || l.group}
+                              <div className="text-right shrink-0 font-mono tabular-nums text-[11px]">
+                                <div className="text-slate-400 text-[10px]">
+                                  {ledgerDue > 0 ? 'Outstanding' : 'Balance'}
+                                </div>
+                                <div
+                                  className={`font-semibold ${
+                                    ledgerDue > 0
+                                      ? 'text-rose-600 dark:text-rose-400'
+                                      : 'text-emerald-600 dark:text-emerald-400'
+                                  }`}
+                                >
+                                  {formatINR(Math.abs(ledgerDue))}
+                                </div>
                               </div>
                             </div>
-                            <div className="text-right shrink-0 font-mono tabular-nums text-[11px]">
-                              <div className="text-slate-400 text-[10px]">
-                                {l.currentBalance > 0 ? 'Available Due' : 'Balance'}
-                              </div>
-                              <div
-                                className={`font-semibold ${
-                                  l.currentBalance > 0
-                                    ? 'text-rose-600 dark:text-rose-400'
-                                    : 'text-emerald-600 dark:text-emerald-400'
-                                }`}
-                              >
-                                {formatINR(Math.abs(l.currentBalance))}
-                              </div>
-                            </div>
-                          </div>
-                        )}
+                          );
+                        }}
                         emptyState={
                           <span className="text-slate-500 dark:text-slate-400">
                             No matching customer for &ldquo;{row.partyQuery.trim()}&rdquo;
@@ -1930,7 +2069,7 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                         <span className="inline-flex items-center gap-1.5">
                           <span className="text-slate-500 dark:text-slate-400 font-medium">
-                            Available Due:
+                            Outstanding Balance:
                           </span>
                           <span
                             className={`font-mono tabular-nums font-bold px-2 py-0.5 rounded-md ${
@@ -1947,7 +2086,7 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
                           </span>
                         </span>
 
-                        {enteredAmount > 0 && (
+                        {totalEnteredForCustomer > 0 && (
                           <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                             Balance after receipt:{' '}
                             <strong
@@ -2033,9 +2172,33 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
               </span>
             </div>
             <div className="flex justify-between text-slate-600 dark:text-slate-400">
-              <span>Total Available Due:</span>
+              <span>All Customers Total Outstanding:</span>
+              <span className="font-semibold text-rose-600 dark:text-rose-400">
+                {formatINR(totalAllCustomersOutstanding)}
+              </span>
+            </div>
+            <div className="flex justify-between text-slate-600 dark:text-slate-400">
+              <span>Selected Outstanding Balance:</span>
               <span className="font-semibold">{formatINR(totalSelectedReceiptDue)}</span>
             </div>
+            {selectedReceiptPartiesCount > 0 && (
+              <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                <span>Remaining Outstanding Balance:</span>
+                <span
+                  className={`font-semibold ${
+                    remainingSelectedOutstanding > 0
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                  }`}
+                >
+                  {remainingSelectedOutstanding < 0
+                    ? `${formatINR(Math.abs(remainingSelectedOutstanding))} (Advance)`
+                    : remainingSelectedOutstanding === 0
+                    ? '₹0.00 (Cleared)'
+                    : formatINR(remainingSelectedOutstanding)}
+                </span>
+              </div>
+            )}
             <div className="border-t border-slate-300 dark:border-slate-700 pt-2 flex justify-between text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
               <span>Total:</span>
               <span className="theme-text">{formatINR(grandTotal)}</span>

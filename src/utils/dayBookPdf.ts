@@ -243,21 +243,21 @@ export function downloadDayBookPdf(options: DayBookReportOptions): void {
   const drawReportHeader = (isContinuation: boolean) => {
     y = margin;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(fs(isContinuation ? 10 : 13));
+    doc.setFontSize(fs(isContinuation ? 9.5 : 12));
     doc.setTextColor(15, 23, 42);
-    doc.text(companyName.toUpperCase(), margin, y + 4.5);
+    doc.text(companyName.toUpperCase(), margin, y + 4);
 
-    doc.setFontSize(fs(isContinuation ? 8.5 : 10));
+    doc.setFontSize(fs(isContinuation ? 8 : 9.5));
     doc.setTextColor(37, 99, 235);
-    doc.text(isContinuation ? 'DAY BOOK REPORT (CONT.)' : 'DAY BOOK REPORT', pageW - margin, y + 4.5, {
+    doc.text(isContinuation ? 'DAY BOOK REPORT (CONT.)' : 'DAY BOOK REPORT', pageW - margin, y + 4, {
       align: 'right',
     });
 
-    y += (isContinuation ? 6.5 : 6.2) * rowScale;
+    y += (isContinuation ? 5.5 : 5.2) * rowScale;
 
     if (!isContinuation) {
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(fs(8));
+      doc.setFontSize(fs(7.5));
       doc.setTextColor(71, 85, 105);
       const subInfo = [
         settings.gstin ? `GSTIN: ${settings.gstin}` : '',
@@ -266,36 +266,38 @@ export function downloadDayBookPdf(options: DayBookReportOptions): void {
       ]
         .filter(Boolean)
         .join('  |  ');
+      let leftLinesCount = 1;
       if (subInfo) {
-        const lines = doc.splitTextToSize(subInfo, cw * 0.62) as string[];
-        doc.text(lines.slice(0, 2), margin, y + 3);
+        const lines = (doc.splitTextToSize(subInfo, cw * 0.62) as string[]).slice(0, 2);
+        leftLinesCount = lines.length;
+        doc.text(lines, margin, y + 2.5);
       }
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(fs(8));
+      doc.setFontSize(fs(7.5));
       doc.setTextColor(30, 41, 59);
-      doc.text(`Period: ${rangeLabel}`, pageW - margin, y + 3, { align: 'right' });
+      doc.text(`Period: ${rangeLabel}`, pageW - margin, y + 2.5, { align: 'right' });
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(71, 85, 105);
       doc.text(
-        `Category: ${truncateText(categoryLabel, Math.max(22, Math.floor(38 / textScale)))}`,
+        `${truncateText(categoryLabel, Math.max(20, Math.floor(32 / textScale)))}  |  ${filtered.length} Invs (${groups.length} Days)`,
         pageW - margin,
-        y + 3 + 4 * rowScale,
+        y + 2.5 + 3.4 * rowScale,
         { align: 'right' }
       );
-      y += 10.5 * rowScale;
+      y += (leftLinesCount > 1 ? 8.2 : 7.5) * rowScale;
     } else {
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(fs(7.5));
+      doc.setFontSize(fs(7));
       doc.setTextColor(100, 116, 139);
-      doc.text(`Period: ${rangeLabel}  |  Category: ${categoryLabel}`, margin, y + 2);
-      y += 4.2 * rowScale;
+      doc.text(`Period: ${rangeLabel}  |  Category: ${categoryLabel}`, margin, y + 1.8);
+      y += 3.6 * rowScale;
     }
 
     doc.setDrawColor(15, 23, 42);
-    doc.setLineWidth(0.5);
+    doc.setLineWidth(0.45);
     doc.line(margin, y, pageW - margin, y);
-    y += 4;
+    y += 2.5;
   };
 
   drawReportHeader(false);
@@ -316,38 +318,38 @@ export function downloadDayBookPdf(options: DayBookReportOptions): void {
     { label: 'PAYMENTS (OUT)', value: formatRs(totalPayments), color: [225, 29, 72] },
   ];
 
-  const boxGap = 2.5;
+  const boxGap = 2;
   const boxW = (cw - boxGap * 3) / 4;
-  const boxH = 13.5 * rowScale;
+  const boxH = 10.2 * rowScale;
 
   summaryItems.forEach((item, i) => {
     const bx = margin + i * (boxW + boxGap);
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(203, 213, 225);
     doc.setLineWidth(0.25);
-    doc.roundedRect(bx, y, boxW, boxH, 1.5, 1.5, 'FD');
+    doc.roundedRect(bx, y, boxW, boxH, 1.2, 1.2, 'FD');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(fs(6.5));
+    doc.setFontSize(fs(6));
     doc.setTextColor(100, 116, 139);
-    doc.text(item.label, bx + 2.5, y + 4.5 * rowScale);
+    doc.text(item.label, bx + 2, y + 3.5 * rowScale);
 
-    doc.setFontSize(fs(9));
+    doc.setFontSize(fs(8.5));
     doc.setTextColor(...item.color);
-    doc.text(item.value, bx + 2.5, y + 10.5 * rowScale);
+    doc.text(item.value, bx + 2, y + 8.2 * rowScale);
   });
 
-  y += boxH + 3;
+  y += boxH + 2;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(fs(7.5));
+  doc.setFontSize(fs(7));
   doc.setTextColor(71, 85, 105);
   doc.text(
-    `Days Covered: ${groups.length}   |   Total Invoices: ${filtered.length}   |   Total GST: ${formatRs(totalGst)}   |   Combined Volume: ${formatRs(totalGrand)}`,
+    `Days: ${groups.length}  |  Invoices: ${filtered.length}  |  GST: ${formatRs(totalGst)}  |  Volume: ${formatRs(totalGrand)}`,
     margin,
-    y + 2.5
+    y + 2
   );
-  y += 6 * rowScale;
+  y += 4.5 * rowScale;
 
   // Column layout for Day-wise table
   const cols = [
