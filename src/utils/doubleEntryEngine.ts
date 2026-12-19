@@ -130,11 +130,16 @@ export function generateJournalEntries(
   switch (voucher.type) {
     case 'SALE': {
       // 1. Debit Receiving Account (Party if credit, or Cash/Bank)
-      if (voucher.paymentMode === 'CREDIT' && partyAccount) {
+      if (voucher.paymentMode === 'CREDIT') {
+        const debitParty = partyAccount || {
+          id: 'party_guest_debtors',
+          name: voucher.guestDetails?.name || voucher.partyName || 'Walk-in Customer',
+          group: 'Sundry Debtors' as const,
+        };
         entries.push({
-          accountId: partyAccount.id,
-          accountName: partyAccount.name,
-          accountGroup: partyAccount.group,
+          accountId: debitParty.id,
+          accountName: debitParty.name,
+          accountGroup: debitParty.group,
           debit: grandTotal,
           credit: 0,
           notes: `Sales Invoice ${voucher.voucherNo}`,
@@ -260,11 +265,16 @@ export function generateJournalEntries(
       }
 
       // 3. Credit Payable / Source Account
-      if (voucher.paymentMode === 'CREDIT' && partyAccount) {
+      if (voucher.paymentMode === 'CREDIT') {
+        const creditParty = partyAccount || {
+          id: 'party_supplier_creditors',
+          name: voucher.partyName || 'Supplier',
+          group: 'Sundry Creditors' as const,
+        };
         entries.push({
-          accountId: partyAccount.id,
-          accountName: partyAccount.name,
-          accountGroup: partyAccount.group,
+          accountId: creditParty.id,
+          accountName: creditParty.name,
+          accountGroup: creditParty.group,
           debit: 0,
           credit: grandTotal,
           notes: `Purchase Bill ${voucher.voucherNo}`,

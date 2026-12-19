@@ -229,11 +229,12 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
   );
 
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(() => {
-    const baseMode = editingVoucher?.paymentMode || (initialType === 'RECEIPT' ? 'CASH' : 'CREDIT');
-    if ((editingVoucher?.type ?? initialType) === 'RECEIPT' && baseMode === 'CREDIT') {
-      return 'CASH';
+    const targetType = editingVoucher?.type ?? initialType;
+    if (['SALE', 'PURCHASE', 'CREDIT_NOTE', 'DEBIT_NOTE'].includes(targetType)) {
+      return 'CREDIT';
     }
-    return baseMode;
+    const baseMode = editingVoucher?.paymentMode || 'CASH';
+    return baseMode === 'CREDIT' ? 'CASH' : baseMode;
   });
   const [referenceNo, setReferenceNo] = useState<string>(editingVoucher?.referenceNo || '');
   const [notes, setNotes] = useState<string>(editingVoucher?.notes || '');
@@ -369,13 +370,6 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
       })
     );
   }, [isInterState, isGstBill, isGstInclusive]);
-
-  // Prevent anonymous Guest Customer from defaulting to Credit on-account
-  useEffect(() => {
-    if (customerMode === 'guest' && paymentMode === 'CREDIT') {
-      setPaymentMode('CASH');
-    }
-  }, [customerMode, paymentMode]);
 
   const isPartyEligibleForType = (ledger: LedgerAccount, voucherType: VoucherType) => {
     if (voucherType === 'SALE' || voucherType === 'RECEIPT' || voucherType === 'CREDIT_NOTE') {
@@ -926,7 +920,7 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
       return;
     }
 
-    if (supportsCustomerModes && customerMode === 'existing' && paymentMode === 'CREDIT' && !matchedPartyId) {
+    if (supportsCustomerModes && customerMode === 'existing' && !matchedPartyId) {
       setFormError('Please select an Existing Customer for Credit sales, or switch to Guest Customer.');
       return;
     }
@@ -984,7 +978,11 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
             : undefined,
         isGstBill: isGoodsTransaction ? isGstBill : false,
         isGstInclusive: isGoodsTransaction ? isGstInclusive : false,
-        paymentMode,
+        paymentMode: isGoodsTransaction
+          ? 'CREDIT'
+          : paymentMode === 'CREDIT'
+          ? 'CASH'
+          : paymentMode,
         referenceNo: referenceNo.trim() || undefined,
         subtotal,
         cgstTotal,
@@ -1136,12 +1134,20 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
                 onClick={() => {
                   setType(tab.key);
                   setFormError(null);
-                  if (tab.key === 'RECEIPT') {
+                  if (tab.key === 'RECEIPT' || tab.key === 'PAYMENT') {
                     if (paymentMode === 'CREDIT') setPaymentMode('CASH');
-                    if (!isEditMode) setVoucherNo('');
-                  } else if (!isEditMode) {
-                    const prefix = getNextVoucherPrefix(tab.key, isGstBill);
-                    setVoucherNo(`${prefix}/${new Date().getFullYear()}/${Math.floor(1000 + Math.random() * 9000)}`);
+                    if (tab.key === 'RECEIPT' && !isEditMode) {
+                      setVoucherNo('');
+                    } else if (tab.key === 'PAYMENT' && !isEditMode) {
+                      const prefix = getNextVoucherPrefix(tab.key, isGstBill);
+                      setVoucherNo(`${prefix}/${new Date().getFullYear()}/${Math.floor(1000 + Math.random() * 9000)}`);
+                    }
+                  } else {
+                    setPaymentMode('CREDIT');
+                    if (!isEditMode) {
+                      const prefix = getNextVoucherPrefix(tab.key, isGstBill);
+                      setVoucherNo(`${prefix}/${new Date().getFullYear()}/${Math.floor(1000 + Math.random() * 9000)}`);
+                    }
                   }
                   if (tab.key !== 'SALE' && tab.key !== 'CREDIT_NOTE') {
                     setCustomerMode('existing');
@@ -2213,16 +2219,31 @@ export const VoucherCreatorForm: React.FC<VoucherCreatorFormProps> = ({
                 <label className="block font-medium text-slate-600 dark:text-slate-400 mb-1">
                   Payment Method
                 </label>
-                <select
-                  value={paymentMode}
-                  onChange={e => setPaymentMode(e.target.value as PaymentMode)}
-                  className="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800"
-                >
-                  {customerMode !== 'guest' && <option value="CREDIT">Credit (On Account)</option>}
-                  <option value="CASH">Cash</option>
-                  <option value="UPI">UPI / QR Code</option>
-                  <option value="BANK">Bank Transfer (NEFT/RTGS)</option>
-                </select>
+                {isGoodsTransaction ? (
+                  <>
+                    <select
+                      value="CREDIT"
+                      disabled
+                      aria-label="Payment Method"
+                      className="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 font-medium cursor-not-allowed"
+                    >
+                      <option value="CREDIT">Credit (On Account)</option>
+                    </select>
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      Payments are recorded manually
+                    </p>
+                  </>
+                ) : (
+                  <select
+                    value={paymentMode === 'CREDIT' ? 'CASH' : paymentMode}
+                    onChange={e => setPaymentMode(e.target.value as PaymentMode)}
+                    className="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800"
+                  >
+                    <option value="CASH">Cash</option>
+                    <option value="UPI">UPI / QR Code</option>
+                    <option value="BANK">Bank Transfer (NEFT/RTGS)</option>
+                  </select>
+                )}
               </div>
 
               <div>
